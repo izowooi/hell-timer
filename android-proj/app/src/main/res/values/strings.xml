@@ -31,6 +31,8 @@
     <string name="settings_change_in_settings">Change in Settings</string>
     <string name="permission_authorized">Authorized</string>
     <string name="permission_denied">Denied</string>
+    <string name="settings_exact_alarm_hint">Notifications may be delayed without the Alarms &amp; reminders permission</string>
+    <string name="settings_allow_exact_alarm">Allow exact alarms</string>
     <string name="settings_event_notifications">Event Notifications</string>
     <string name="settings_enable_permission_first">Enable notification permission first</string>
     <string name="settings_notification_time">Notification Timing</string>

@@ -1,6 +1,7 @@
 package com.izowooi.helltimer.presentation.settings
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Build
@@ -29,8 +30,23 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _notificationPermissionGranted = MutableStateFlow(checkNotificationPermission())
     val notificationPermissionGranted: StateFlow<Boolean> = _notificationPermissionGranted.asStateFlow()
 
+    private val alarmManager = application.getSystemService(AlarmManager::class.java)
+
+    private val _exactAlarmGranted = MutableStateFlow(checkExactAlarmPermission())
+    val exactAlarmGranted: StateFlow<Boolean> = _exactAlarmGranted.asStateFlow()
+
+    init {
+        // 앱을 열 때마다 알람 예약을 최신 상태로 보충한다
+        viewModelScope.launch { scheduler.rescheduleFromSettings() }
+    }
+
     fun refreshNotificationPermission() {
         _notificationPermissionGranted.value = checkNotificationPermission()
+        _exactAlarmGranted.value = checkExactAlarmPermission()
+    }
+
+    private fun checkExactAlarmPermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
     }
 
     private fun checkNotificationPermission(): Boolean {
@@ -78,8 +94,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // 스위치를 켠 채로 알람만 지우면 다음 재예약 때 되살아나므로 설정도 함께 끈다
     fun cancelAllNotifications() {
-        scheduler.cancelAllNotifications()
+        viewModelScope.launch {
+            repository.setHelltideNotification(false)
+            repository.setLegionNotification(false)
+            repository.setWorldBossNotification(false)
+            scheduler.cancelAllNotifications()
+        }
     }
 
     fun resetSettings() {
@@ -89,14 +111,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun rescheduleNotifications() {
-        scheduler.cancelAllNotifications()
-        val s = settings.value
-        val minutes = s.notificationMinutesBefore.toList()
-        if (minutes.isEmpty()) return
-
-        if (s.helltideNotificationEnabled) scheduler.scheduleHelltideNotifications(minutes)
-        if (s.legionNotificationEnabled) scheduler.scheduleLegionNotifications(minutes)
-        if (s.worldBossNotificationEnabled) scheduler.scheduleWorldBossNotifications(minutes)
+    private suspend fun rescheduleNotifications() {
+        scheduler.rescheduleFromSettings()
     }
 }

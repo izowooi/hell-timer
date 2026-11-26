@@ -4,70 +4,53 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.izowooi.helltimer.data.model.UserSettings
+import com.izowooi.helltimer.data.repository.SettingsRepository
 import com.izowooi.helltimer.domain.calculator.HelltideCalculator
 import com.izowooi.helltimer.domain.calculator.LegionCalculator
 import com.izowooi.helltimer.domain.calculator.WorldBossCalculator
 import com.izowooi.helltimer.domain.model.EventType
+import kotlinx.coroutines.flow.first
 
 class NotificationScheduler(private val context: Context) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    fun scheduleAllNotifications(minutesBefore: List<Int> = listOf(5)) {
-        scheduleWorldBossNotifications(minutesBefore)
-        scheduleLegionNotifications(minutesBefore)
-        scheduleHelltideNotifications(minutesBefore)
+    // 저장된 설정을 기준으로 전체 알람을 다시 잡는다.
+    // 예약은 이벤트당 EVENTS_PER_TYPE개까지만 하므로, 알람이 울릴 때마다 호출해서 이어 붙인다.
+    suspend fun rescheduleFromSettings() {
+        val settings = SettingsRepository(context).settingsFlow.first()
+        val minutes = settings.notificationMinutesBefore.toList()
+
+        cancelAllNotifications()
+        if (settings.helltideNotificationEnabled) scheduleHelltideNotifications(minutes)
+        if (settings.legionNotificationEnabled) scheduleLegionNotifications(minutes)
+        if (settings.worldBossNotificationEnabled) scheduleWorldBossNotifications(minutes)
     }
 
     fun scheduleWorldBossNotifications(minutesBefore: List<Int>) {
-        val upcomingEvents = WorldBossCalculator.getUpcomingEvents(10)
-
-        upcomingEvents.forEach { eventTimeSeconds ->
-            minutesBefore.forEach { minutes ->
-                val notificationTimeMillis = (eventTimeSeconds - minutes * 60) * 1000
-
-                if (notificationTimeMillis > System.currentTimeMillis()) {
-                    scheduleAlarm(
-                        eventType = EventType.WORLD_BOSS,
-                        triggerTimeMillis = notificationTimeMillis,
-                        minutesBefore = minutes
-                    )
-                }
-            }
-        }
+        scheduleEvents(EventType.WORLD_BOSS, WorldBossCalculator.getUpcomingEvents(EVENTS_PER_TYPE), minutesBefore)
     }
 
     fun scheduleLegionNotifications(minutesBefore: List<Int>) {
-        val upcomingEvents = LegionCalculator.getUpcomingEvents(10)
-
-        upcomingEvents.forEach { eventTimeSeconds ->
-            minutesBefore.forEach { minutes ->
-                val notificationTimeMillis = (eventTimeSeconds - minutes * 60) * 1000
-
-                if (notificationTimeMillis > System.currentTimeMillis()) {
-                    scheduleAlarm(
-                        eventType = EventType.LEGION,
-                        triggerTimeMillis = notificationTimeMillis,
-                        minutesBefore = minutes
-                    )
-                }
-            }
-        }
+        scheduleEvents(EventType.LEGION, LegionCalculator.getUpcomingEvents(EVENTS_PER_TYPE), minutesBefore)
     }
 
     fun scheduleHelltideNotifications(minutesBefore: List<Int>) {
-        val upcomingEvents = HelltideCalculator.getScheduleForNext24Hours()
+        scheduleEvents(
+            EventType.HELLTIDE,
+            HelltideCalculator.getScheduleForNext24Hours().take(EVENTS_PER_TYPE),
+            minutesBefore
+        )
+    }
 
-        upcomingEvents.take(10).forEach { eventTimeSeconds ->
+    private fun scheduleEvents(eventType: EventType, upcomingEvents: List<Long>, minutesBefore: List<Int>) {
+        upcomingEvents.forEachIndexed { slot, eventTimeSeconds ->
             minutesBefore.forEach { minutes ->
                 val notificationTimeMillis = (eventTimeSeconds - minutes * 60) * 1000
 
                 if (notificationTimeMillis > System.currentTimeMillis()) {
-                    scheduleAlarm(
-                        eventType = EventType.HELLTIDE,
-                        triggerTimeMillis = notificationTimeMillis,
-                        minutesBefore = minutes
-                    )
+                    scheduleAlarm(eventType, notificationTimeMillis, minutes, slot)
                 }
             }
         }
@@ -76,18 +59,17 @@ class NotificationScheduler(private val context: Context) {
     private fun scheduleAlarm(
         eventType: EventType,
         triggerTimeMillis: Long,
-        minutesBefore: Int
+        minutesBefore: Int,
+        slot: Int
     ) {
         val intent = Intent(context, EventAlarmReceiver::class.java).apply {
             putExtra(EventAlarmReceiver.EXTRA_EVENT_TYPE, eventType.ordinal)
             putExtra(EventAlarmReceiver.EXTRA_MINUTES_BEFORE, minutesBefore)
         }
 
-        val requestCode = (eventType.ordinal * 10000) + (triggerTimeMillis / 1000 % 10000).toInt()
-
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            requestCode,
+            requestCode(eventType, minutesBefore, slot),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -99,8 +81,8 @@ class NotificationScheduler(private val context: Context) {
                 pendingIntent
             )
         } catch (e: SecurityException) {
-            // Handle case where SCHEDULE_EXACT_ALARM permission is not granted
-            alarmManager.set(
+            // 정확한 알람 권한이 없으면 부정확 알람으로 대체한다. Doze 중에도 울리도록 AllowWhileIdle을 쓴다.
+            alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 triggerTimeMillis,
                 pendingIntent
@@ -109,18 +91,26 @@ class NotificationScheduler(private val context: Context) {
     }
 
     fun cancelAllNotifications() {
-        // Cancel all pending alarms for each event type
         EventType.entries.forEach { eventType ->
-            for (i in 0 until 100) {
-                val intent = Intent(context, EventAlarmReceiver::class.java)
-                val pendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    eventType.ordinal * 10000 + i,
-                    intent,
-                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-                )
-                pendingIntent?.let { alarmManager.cancel(it) }
+            UserSettings.availableNotificationMinutes.forEach { minutes ->
+                for (slot in 0 until EVENTS_PER_TYPE) {
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        requestCode(eventType, minutes, slot),
+                        Intent(context, EventAlarmReceiver::class.java),
+                        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    pendingIntent?.let { alarmManager.cancel(it) }
+                }
             }
         }
+    }
+
+    // 취소할 때 같은 코드를 다시 만들 수 있어야 하므로 트리거 시각이 아니라 (이벤트, 분, 순번)으로 정한다.
+    private fun requestCode(eventType: EventType, minutesBefore: Int, slot: Int): Int =
+        eventType.ordinal * 10000 + minutesBefore * 100 + slot
+
+    companion object {
+        private const val EVENTS_PER_TYPE = 10
     }
 }

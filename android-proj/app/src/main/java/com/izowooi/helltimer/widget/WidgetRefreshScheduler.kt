@@ -28,8 +28,14 @@ object WidgetRefreshScheduler {
         nextTimes.add(helltide.nextEventTime)
         nextTimes.add(helltide.nextEventTime - preRefreshBuffer)
 
-        // Legion: next event start
-        nextTimes.add(LegionCalculator.getNextEvent(currentTime).nextEventTime)
+        // Legion: next event start, and end of the current event (so the LIVE label is cleared)
+        val legion = LegionCalculator.getNextEvent(currentTime)
+        nextTimes.add(legion.nextEventTime)
+        if (legion.isActive) {
+            nextTimes.add(
+                legion.nextEventTime - LegionCalculator.INTERVAL_SECONDS + LegionCalculator.EVENT_DURATION_SECONDS
+            )
+        }
 
         // WorldBoss: next event start
         nextTimes.add(WorldBossCalculator.getNextEvent(currentTime).nextEventTime)
@@ -50,7 +56,8 @@ object WidgetRefreshScheduler {
                 pendingIntent
             )
         } catch (e: SecurityException) {
-            alarmManager.set(
+            // 정확한 알람 권한이 없을 때: Doze 중에도 갱신되도록 AllowWhileIdle을 쓴다
+            alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 nextRefreshEpoch * 1000,
                 pendingIntent

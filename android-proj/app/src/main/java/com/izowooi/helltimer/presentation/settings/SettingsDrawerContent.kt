@@ -21,13 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
@@ -37,7 +37,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -49,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.izowooi.helltimer.R
 import com.izowooi.helltimer.data.model.AppTheme
@@ -62,14 +62,17 @@ fun SettingsDrawerContent(
 ) {
     val settings by viewModel.settings.collectAsState()
     val permissionGranted by viewModel.notificationPermissionGranted.collectAsState()
+    val exactAlarmGranted by viewModel.exactAlarmGranted.collectAsState()
     val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { viewModel.refreshNotificationPermission() }
 
-    LaunchedEffect(Unit) {
+    // 시스템 설정에서 권한을 바꾸고 돌아왔을 때도 상태를 다시 읽는다
+    LifecycleResumeEffect(Unit) {
         viewModel.refreshNotificationPermission()
+        onPauseOrDispose { }
     }
 
     Column(
@@ -161,6 +164,25 @@ fun SettingsDrawerContent(
             }
         }
 
+        // Android 12+에서는 '알람 및 리마인더' 권한이 없으면 알림이 정시에 오지 않는다
+        if (!exactAlarmGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Text(
+                text = stringResource(R.string.settings_exact_alarm_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFF9800)
+            )
+            TextButton(onClick = {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }) {
+                Text(stringResource(R.string.settings_allow_exact_alarm))
+            }
+        }
+
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
         // MARK: - Event Notifications
@@ -241,7 +263,7 @@ fun SettingsDrawerContent(
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "1.0",
+                text = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -272,7 +294,7 @@ fun SettingsDrawerContent(
             )
             Spacer(modifier = Modifier.weight(1f))
             Icon(
-                imageVector = Icons.Default.OpenInNew,
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

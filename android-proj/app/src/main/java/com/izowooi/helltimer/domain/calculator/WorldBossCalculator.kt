@@ -1,7 +1,6 @@
 package com.izowooi.helltimer.domain.calculator
 
 import com.izowooi.helltimer.domain.model.WorldBossEvent
-import kotlin.math.ceil
 
 object WorldBossCalculator {
 
@@ -22,10 +21,12 @@ object WorldBossCalculator {
         )
     }
 
+    // 정각(스폰 시각)에는 그 스폰이 아니라 다음 스폰을 가리킨다.
+    // ceil로 계산하면 정각에 남은 시간이 0이 되어, 정각에 갱신되는 위젯이 00:00에서 멈춘다.
     private fun calculateNextEventTime(currentTimeSeconds: Long): Long {
         val elapsed = currentTimeSeconds - ANCHOR_TIMESTAMP
-        val cyclesPassed = ceil(elapsed.toDouble() / INTERVAL_SECONDS).toLong()
-        return ANCHOR_TIMESTAMP + (cyclesPassed * INTERVAL_SECONDS)
+        val cyclesStarted = Math.floorDiv(elapsed, INTERVAL_SECONDS) + 1
+        return ANCHOR_TIMESTAMP + (cyclesStarted * INTERVAL_SECONDS)
     }
 
     fun getUpcomingEvents(count: Int, currentTimeSeconds: Long = System.currentTimeMillis() / 1000): List<Long> {

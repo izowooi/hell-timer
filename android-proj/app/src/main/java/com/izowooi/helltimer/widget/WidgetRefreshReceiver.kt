@@ -16,14 +16,20 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             try {
                 val manager = GlanceAppWidgetManager(context)
 
-                for (id in manager.getGlanceIds(WorldBossWidget::class.java)) {
+                val worldBossIds = manager.getGlanceIds(WorldBossWidget::class.java)
+                val hellTimerIds = manager.getGlanceIds(HellTimerWidget::class.java)
+
+                for (id in worldBossIds) {
                     WorldBossWidget().update(context, id)
                 }
-                for (id in manager.getGlanceIds(HellTimerWidget::class.java)) {
+                for (id in hellTimerIds) {
                     HellTimerWidget().update(context, id)
                 }
 
-                WidgetRefreshScheduler.scheduleNextRefresh(context)
+                // 위젯이 하나도 없으면 갱신 알람을 이어가지 않는다 (위젯 추가/업데이트 시 Receiver에서 다시 시작)
+                if (worldBossIds.isNotEmpty() || hellTimerIds.isNotEmpty()) {
+                    WidgetRefreshScheduler.scheduleNextRefresh(context)
+                }
             } finally {
                 pendingResult.finish()
             }
