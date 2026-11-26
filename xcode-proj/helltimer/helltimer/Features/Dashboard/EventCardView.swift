@@ -31,17 +31,15 @@ struct EventCardView: View {
 
             // 타이머 표시
             VStack(alignment: .leading, spacing: 4) {
-                if event.isActive {
-                    if let helltide = event as? HelltideEvent,
-                       let remaining = helltide.remainingActiveTime {
-                        Text(String(localized: "status.endsIn"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(formatTimeInterval(remaining))
-                            .font(.system(.title, design: .monospaced))
-                            .fontWeight(.bold)
-                            .foregroundStyle(event.eventType.color)
-                    }
+                if let helltide = event as? HelltideEvent,
+                   let remaining = helltide.remainingActiveTime {
+                    Text(String(localized: "status.endsIn"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(formatTimeInterval(remaining))
+                        .font(.system(.title, design: .monospaced))
+                        .fontWeight(.bold)
+                        .foregroundStyle(event.eventType.color)
                 } else {
                     Text(String(localized: "status.nextStart"))
                         .font(.caption)

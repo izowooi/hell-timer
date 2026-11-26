@@ -34,10 +34,11 @@ struct SmallWidgetView: View {
                 Spacer()
 
                 // 타이머
-                Text(timerText)
+                Text(timerInterval: entry.countdown(to: entry.nextWorldBossTime), countsDown: true)
                     .font(.system(size: 28, weight: .bold, design: .monospaced))
                     .foregroundStyle(.primary)
                     .minimumScaleFactor(0.7)
+                    .lineLimit(1)
 
                 // 시작 시간
                 Text(nextTimeText)
@@ -58,15 +59,10 @@ struct SmallWidgetView: View {
         return Color(red: 1.0, green: 0.53, blue: 0.0) // 월드보스 색상 (주황색)
     }
 
-    private var timerText: String {
-        let remaining = entry.worldBoss.timeRemaining(from: entry.date)
-        return formatTimeInterval(remaining)
-    }
-
     private var nextTimeText: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: entry.worldBoss.nextEventTime)
+        return formatter.string(from: entry.nextWorldBossTime)
     }
 
     private var backgroundGradient: LinearGradient {
@@ -80,19 +76,6 @@ struct SmallWidgetView: View {
         )
     }
 
-    // MARK: - Helpers
-
-    private func formatTimeInterval(_ interval: TimeInterval) -> String {
-        let hours = Int(interval) / 3600
-        let minutes = (Int(interval) % 3600) / 60
-        let seconds = Int(interval) % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            return String(format: "%02d:%02d", minutes, seconds)
-        }
-    }
 }
 
 // MARK: - Preview

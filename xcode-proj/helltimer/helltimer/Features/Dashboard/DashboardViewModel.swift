@@ -1,7 +1,6 @@
 import Foundation
 import Combine
 import SwiftUI
-import WidgetKit
 
 /// 대시보드 뷰모델
 @MainActor
@@ -82,24 +81,8 @@ final class DashboardViewModel: ObservableObject {
         legionEvent = Self.calculateLegionEvent(settings: settingsRepository.settings)
         worldBossEvent = Self.calculateWorldBossEvent(settings: settingsRepository.settings)
 
-        // 위젯 데이터 업데이트 (30초마다)
-        updateWidgetDataIfNeeded()
-
         // Live Activity 상태 체크 (월드보스 5분 전)
         LiveActivityManager.shared.checkAndStartIfNeeded()
-    }
-
-    private var lastWidgetUpdate: Date?
-
-    private func updateWidgetDataIfNeeded() {
-        let now = Date()
-        if let lastUpdate = lastWidgetUpdate, now.timeIntervalSince(lastUpdate) < 30 {
-            return // 30초 이내면 스킵
-        }
-
-        lastWidgetUpdate = now
-        SharedDataManager.shared.updateWidgetData()
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: - Static Helpers

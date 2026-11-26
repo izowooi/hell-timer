@@ -9,6 +9,78 @@ import Testing
 import Foundation
 @testable import helltimer
 
+// MARK: - 실제 스케줄 대조 (helltides.com, 2026-11-26 12:20:15 UTC 수집)
+
+struct ReferenceScheduleTests {
+
+    /// 수집 시각
+    static let capturedAt = Date(timeIntervalSince1970: 1_795_695_615)
+
+    static func timestamps(_ dates: [Date]) -> [Int] {
+        dates.map { Int($0.timeIntervalSince1970) }
+    }
+
+    @Test("월드보스 - 실제 스폰 시각과 일치")
+    func worldBossMatchesReference() {
+        let events = WorldBossCalculator.shared.getUpcomingEvents(count: 5, from: Self.capturedAt)
+        #expect(Self.timestamps(events) == [1_795_699_800, 1_795_712_400, 1_795_725_000, 1_795_737_600, 1_795_750_200])
+    }
+
+    @Test("군단 - 실제 시작 시각과 일치")
+    func legionMatchesReference() {
+        let events = LegionCalculator.shared.getUpcomingEvents(count: 4, from: Self.capturedAt)
+        #expect(Self.timestamps(events) == [1_795_696_200, 1_795_697_700, 1_795_699_200, 1_795_700_700])
+    }
+
+    @Test("지옥물결 - 실제 시작 시각과 일치")
+    func helltideMatchesReference() {
+        let status = EventSchedule.helltideStatus(at: Self.capturedAt)
+        #expect(status.isActive)
+        #expect(status.activeEndTime == Date(timeIntervalSince1970: 1_795_694_400 + 55 * 60))
+        #expect(status.nextStartTime == Date(timeIntervalSince1970: 1_795_698_000))
+
+        let starts = HelltideCalculator.shared.getUpcomingStarts(count: 3, from: Self.capturedAt)
+        #expect(Self.timestamps(starts) == [1_795_698_000, 1_795_701_600, 1_795_705_200])
+    }
+
+    @Test("지옥물결 - 55분 경계")
+    func helltideBoundaries() {
+        let hourStart: TimeInterval = 1_795_694_400
+
+        let lastActiveSecond = EventSchedule.helltideStatus(at: Date(timeIntervalSince1970: hourStart + 3299))
+        #expect(lastActiveSecond.isActive)
+        #expect(HelltideCalculator.shared.getRemainingActiveTime(at: Date(timeIntervalSince1970: hourStart + 3299)) == 1)
+
+        let breakStart = EventSchedule.helltideStatus(at: Date(timeIntervalSince1970: hourStart + 3300))
+        #expect(!breakStart.isActive)
+        #expect(breakStart.activeEndTime == nil)
+        #expect(breakStart.nextStartTime == Date(timeIntervalSince1970: hourStart + 3600))
+
+        let exactStart = HelltideCalculator.shared.getCurrentStatus(at: Date(timeIntervalSince1970: hourStart))
+        #expect(exactStart.isActive)
+        #expect(exactStart.remainingActiveTime == 3300)
+    }
+
+    @Test("스폰 시각 정각에는 다음 회차를 가리킨다")
+    func exactSpawnTimeReturnsFollowingOccurrence() {
+        let spawn = Date(timeIntervalSince1970: 1_795_699_800)
+        #expect(EventSchedule.nextWorldBoss(after: spawn) == spawn.addingTimeInterval(210 * 60))
+        #expect(EventSchedule.nextWorldBoss(after: spawn.addingTimeInterval(-1)) == spawn)
+
+        let legion = Date(timeIntervalSince1970: 1_795_696_200)
+        #expect(EventSchedule.nextLegion(after: legion) == legion.addingTimeInterval(25 * 60))
+    }
+
+    @Test("군단 - 시작 후 4분간 진행 중")
+    func legionActiveWindow() {
+        let start = Date(timeIntervalSince1970: 1_795_696_200)
+        #expect(EventSchedule.isLegionActive(at: start))
+        #expect(EventSchedule.isLegionActive(at: start.addingTimeInterval(239)))
+        #expect(!EventSchedule.isLegionActive(at: start.addingTimeInterval(240)))
+        #expect(!EventSchedule.isLegionActive(at: start.addingTimeInterval(-1)))
+    }
+}
+
 // MARK: - Helltide Calculator Tests
 
 struct HelltideCalculatorTests {
@@ -157,18 +229,6 @@ struct LegionCalculatorTests {
         #expect(timeUntilNext >= 0)
         #expect(timeUntilNext <= 25 * 60)
     }
-
-    @Test("군단 - 경과된 사이클 수")
-    func legionCyclesPassed() {
-        // Given
-        let testDate = Date()
-
-        // When
-        let cycles = LegionCalculator.shared.getCyclesPassed(at: testDate)
-
-        // Then: 사이클 수는 0 이상
-        #expect(cycles >= 0)
-    }
 }
 
 // MARK: - World Boss Calculator Tests
@@ -219,7 +279,6 @@ struct WorldBossCalculatorTests {
         let elapsed = nextTimestamp - anchorTimestamp
 
         // 다음 이벤트는 앵커의 배수 시점이어야 함
-        let cycles = elapsed / (210 * 60)
         let remainder = elapsed.truncatingRemainder(dividingBy: 210 * 60)
         #expect(abs(remainder) < 1) // 오차 1초 이내
     }

@@ -9,123 +9,35 @@ import WidgetKit
 import Foundation
 
 /// 위젯 타임라인 엔트리
+///
+/// 남은 시간은 엔트리에 숫자로 담지 않는다. 뷰가 목표 시각까지 `Text(timerInterval:)` 로
+/// 직접 카운트다운하므로, 엔트리는 상태가 바뀌는 시점(이벤트 시작·종료)에만 있으면 된다.
 struct HellTimerWidgetEntry: TimelineEntry {
     let date: Date
-    let helltide: HelltideWidgetData
-    let legion: LegionWidgetData
-    let worldBoss: WorldBossWidgetData
+    let helltide: EventSchedule.HelltideStatus
+    let nextLegionTime: Date
+    let nextWorldBossTime: Date
     let configuration: ConfigurationAppIntent
 
-    /// 가장 임박한 이벤트 타입
-    var nextUpcomingEventType: WidgetEventType {
-        let events: [(WidgetEventType, Date)] = [
-            (.helltide, helltide.isActive ? date.addingTimeInterval(3600) : helltide.nextStartTime),
-            (.legion, legion.nextEventTime),
-            (.worldBoss, worldBoss.nextEventTime)
-        ]
-
-        return events.min(by: { $0.1 < $1.1 })?.0 ?? .helltide
-    }
-}
-
-// MARK: - Widget Event Type
-
-enum WidgetEventType: String {
-    case helltide
-    case legion
-    case worldBoss
-
-    var displayName: String {
-        switch self {
-        case .helltide: return "지옥물결"
-        case .legion: return "군단"
-        case .worldBoss: return "월드보스"
-        }
+    init(date: Date, configuration: ConfigurationAppIntent) {
+        self.date = date
+        self.helltide = EventSchedule.helltideStatus(at: date)
+        self.nextLegionTime = EventSchedule.nextLegion(after: date)
+        self.nextWorldBossTime = EventSchedule.nextWorldBoss(after: date)
+        self.configuration = configuration
     }
 
-    var iconName: String {
-        switch self {
-        case .helltide: return "flame.fill"
-        case .legion: return "person.3.fill"
-        case .worldBoss: return "crown.fill"
-        }
+    /// 지옥물결 카운트다운 목표 (진행 중이면 종료 시각, 아니면 다음 시작 시각)
+    var helltideCountdownTarget: Date {
+        helltide.activeEndTime ?? helltide.nextStartTime
     }
 
-    var colorHex: String {
-        switch self {
-        case .helltide: return "#FF4444"
-        case .legion: return "#9944FF"
-        case .worldBoss: return "#FF8800"
-        }
-    }
-}
-
-// MARK: - Helltide Widget Data
-
-struct HelltideWidgetData {
-    let isActive: Bool
-    let nextStartTime: Date
-    let remainingActiveSeconds: TimeInterval?
-
-    /// 상태 텍스트
-    var statusText: String {
-        isActive ? "진행 중" : "대기 중"
+    /// `date` 부터 `target` 까지의 카운트다운 구간
+    func countdown(to target: Date) -> ClosedRange<Date> {
+        date...max(date, target)
     }
 
-    /// 남은 시간 (활성 시 종료까지, 비활성 시 시작까지)
-    func timeRemaining(from date: Date) -> TimeInterval {
-        if isActive, let remaining = remainingActiveSeconds {
-            return max(0, remaining - date.timeIntervalSinceNow)
-        } else {
-            return max(0, nextStartTime.timeIntervalSince(date))
-        }
-    }
-
-    static let placeholder = HelltideWidgetData(
-        isActive: true,
-        nextStartTime: Date().addingTimeInterval(3600),
-        remainingActiveSeconds: 1800
-    )
-}
-
-// MARK: - Legion Widget Data
-
-struct LegionWidgetData {
-    let nextEventTime: Date
-
-    func timeRemaining(from date: Date) -> TimeInterval {
-        max(0, nextEventTime.timeIntervalSince(date))
-    }
-
-    static let placeholder = LegionWidgetData(
-        nextEventTime: Date().addingTimeInterval(900)
-    )
-}
-
-// MARK: - World Boss Widget Data
-
-struct WorldBossWidgetData {
-    let nextEventTime: Date
-
-    func timeRemaining(from date: Date) -> TimeInterval {
-        max(0, nextEventTime.timeIntervalSince(date))
-    }
-
-    static let placeholder = WorldBossWidgetData(
-        nextEventTime: Date().addingTimeInterval(7200)
-    )
-}
-
-// MARK: - Placeholder Entry
-
-extension HellTimerWidgetEntry {
     static var placeholder: HellTimerWidgetEntry {
-        HellTimerWidgetEntry(
-            date: Date(),
-            helltide: .placeholder,
-            legion: .placeholder,
-            worldBoss: .placeholder,
-            configuration: ConfigurationAppIntent()
-        )
+        HellTimerWidgetEntry(date: Date(), configuration: ConfigurationAppIntent())
     }
 }

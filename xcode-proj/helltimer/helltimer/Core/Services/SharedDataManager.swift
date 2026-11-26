@@ -2,96 +2,20 @@
 //  SharedDataManager.swift
 //  helltimer
 //
-//  앱과 위젯 간 데이터 공유 관리자 - 메인 앱 전용
+//  앱에서 위젯 갱신을 요청하는 창구 - 메인 앱 전용
 //
 
 import Foundation
 import WidgetKit
 
-/// 앱과 위젯 간 데이터 공유 관리자
 @MainActor
 final class SharedDataManager {
     static let shared = SharedDataManager()
 
-    private let userDefaults: UserDefaults
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    private init() {}
 
-    private init() {
-        self.userDefaults = SharedUserDefaults.shared.userDefaults
-    }
-
-    // MARK: - Event Data
-
-    /// 위젯용 이벤트 데이터 저장
-    func saveEventData(_ data: WidgetEventData) {
-        do {
-            let encoded = try encoder.encode(data)
-            userDefaults.set(encoded, forKey: AppGroupConstants.Keys.cachedEventData)
-            userDefaults.set(Date(), forKey: AppGroupConstants.Keys.lastWidgetUpdate)
-        } catch {
-            print("Failed to save widget event data: \(error)")
-        }
-    }
-
-    /// 위젯용 이벤트 데이터 로드
-    func loadEventData() -> WidgetEventData? {
-        guard let data = userDefaults.data(forKey: AppGroupConstants.Keys.cachedEventData) else {
-            return nil
-        }
-
-        do {
-            return try decoder.decode(WidgetEventData.self, from: data)
-        } catch {
-            print("Failed to load widget event data: \(error)")
-            return nil
-        }
-    }
-
-    /// 마지막 위젯 업데이트 시간
-    var lastWidgetUpdate: Date? {
-        userDefaults.object(forKey: AppGroupConstants.Keys.lastWidgetUpdate) as? Date
-    }
-
-    // MARK: - Generate Current Event Data
-
-    /// 현재 이벤트 상태로 WidgetEventData 생성
-    func generateCurrentEventData(settings: UserSettings) -> WidgetEventData {
-        // Helltide
-        let helltideStatus = HelltideCalculator.shared.getCurrentStatus()
-        let helltideData = WidgetEventData.WidgetHelltideData(
-            isActive: helltideStatus.isActive,
-            nextStartTime: helltideStatus.nextEventTime,
-            remainingActiveSeconds: helltideStatus.remainingActiveTime
-        )
-
-        // Legion - UTC 기반 고정 앵커 사용 (사용자 입력 불필요)
-        let legionEvent = LegionCalculator.shared.getNextEvent()
-        let legionData = WidgetEventData.WidgetLegionData(
-            nextEventTime: legionEvent.nextEventTime
-        )
-
-        // World Boss - UTC 기반 고정 앵커 사용 (사용자 입력 불필요)
-        let worldBossEvent = WorldBossCalculator.shared.getNextEvent()
-        let worldBossData = WidgetEventData.WidgetWorldBossData(
-            nextEventTime: worldBossEvent.nextEventTime
-        )
-
-        return WidgetEventData(
-            helltide: helltideData,
-            legion: legionData,
-            worldBoss: worldBossData,
-            lastUpdated: Date()
-        )
-    }
-
-    /// 앱에서 위젯 데이터 업데이트
-    func updateWidgetData() {
-        let settings = SettingsRepository.shared.settings
-        let eventData = generateCurrentEventData(settings: settings)
-        saveEventData(eventData)
-
-        // 위젯 타임라인 갱신 요청
+    /// 위젯은 `EventSchedule` 로 직접 계산하므로 전달할 데이터는 없고, 타임라인만 다시 만들게 한다.
+    func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

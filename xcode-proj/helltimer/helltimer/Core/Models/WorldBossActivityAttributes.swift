@@ -9,7 +9,8 @@ import ActivityKit
 import Foundation
 
 /// 월드보스 Live Activity 속성
-struct WorldBossActivityAttributes: ActivityAttributes {
+/// ActivityKit 이 백그라운드에서 인코딩하므로 앱 타깃의 기본 MainActor 격리에서 제외한다.
+nonisolated struct WorldBossActivityAttributes: ActivityAttributes {
 
     /// 동적 상태 (실시간 업데이트 가능)
     public struct ContentState: Codable, Hashable {

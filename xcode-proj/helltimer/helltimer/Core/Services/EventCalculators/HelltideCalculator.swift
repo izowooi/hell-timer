@@ -1,9 +1,7 @@
 import Foundation
 
 /// 지옥물결 시간 계산기
-/// - 매시 정각 시작
-/// - 55분 지속
-/// - 5분 휴식
+/// - 매 UTC 정시 시작, 55분 지속, 5분 휴식 (계산식은 `EventSchedule`)
 final class HelltideCalculator {
 
     // MARK: - Constants
@@ -23,112 +21,44 @@ final class HelltideCalculator {
     // MARK: - Public Methods
 
     /// 현재 지옥물결 상태 계산
-    /// - Parameter date: 기준 시간 (기본값: 현재 시간)
-    /// - Returns: HelltideEvent
     func getCurrentStatus(at date: Date = Date()) -> HelltideEvent {
-        let calendar = Calendar.current
-        let minutes = calendar.component(.minute, from: date)
-        let seconds = calendar.component(.second, from: date)
+        let status = EventSchedule.helltideStatus(at: date)
 
-        if minutes < Self.activeDurationMinutes {
-            // 활성 상태 (0~54분)
-            let remainingMinutes = Self.activeDurationMinutes - 1 - minutes
-            let remainingSeconds = 60 - seconds
-            let remainingTime = TimeInterval(remainingMinutes * 60 + remainingSeconds)
-
-            // 다음 시작 시간 = 현재 시간의 다음 정각
-            let nextStart = getNextHourStart(from: date)
-
-            return HelltideEvent(
-                nextEventTime: nextStart,
-                isActive: true,
-                remainingActiveTime: remainingTime
-            )
-        } else {
-            // 휴식 상태 (55~59분)
-            let nextStart = getNextHourStart(from: date)
-
-            return HelltideEvent(
-                nextEventTime: nextStart,
-                isActive: false,
-                remainingActiveTime: nil
-            )
-        }
+        return HelltideEvent(
+            nextEventTime: status.nextStartTime,
+            isActive: status.isActive,
+            remainingActiveTime: status.activeEndTime?.timeIntervalSince(date)
+        )
     }
 
-    /// 다음 지옥물결 시작 시간
-    /// - Parameter date: 기준 시간
-    /// - Returns: 다음 정각 시간
+    /// 다음 지옥물결 시작 시간 (다음 정시)
     func getNextStartTime(from date: Date = Date()) -> Date {
-        return getNextHourStart(from: date)
+        EventSchedule.helltideStatus(at: date).nextStartTime
     }
 
     /// 지옥물결이 현재 활성화 상태인지
-    /// - Parameter date: 기준 시간
-    /// - Returns: 활성화 여부
     func isActive(at date: Date = Date()) -> Bool {
-        let minutes = Calendar.current.component(.minute, from: date)
-        return minutes < Self.activeDurationMinutes
+        EventSchedule.helltideStatus(at: date).isActive
     }
 
-    /// 지옥물결 종료까지 남은 시간 (활성 상태일 때만)
-    /// - Parameter date: 기준 시간
-    /// - Returns: 남은 시간 (초), 비활성 상태면 nil
+    /// 지옥물결 종료까지 남은 시간 (초), 비활성 상태면 nil
     func getRemainingActiveTime(at date: Date = Date()) -> TimeInterval? {
-        guard isActive(at: date) else { return nil }
-
-        let calendar = Calendar.current
-        let minutes = calendar.component(.minute, from: date)
-        let seconds = calendar.component(.second, from: date)
-
-        let remainingMinutes = Self.activeDurationMinutes - 1 - minutes
-        let remainingSeconds = 60 - seconds
-
-        return TimeInterval(remainingMinutes * 60 + remainingSeconds)
+        EventSchedule.helltideStatus(at: date).activeEndTime?.timeIntervalSince(date)
     }
 
-    /// 다음 지옥물결까지 남은 시간 (비활성 상태일 때만)
-    /// - Parameter date: 기준 시간
-    /// - Returns: 남은 시간 (초), 활성 상태면 nil
+    /// 다음 지옥물결까지 남은 시간 (초), 활성 상태면 nil
     func getTimeUntilNextStart(at date: Date = Date()) -> TimeInterval? {
-        guard !isActive(at: date) else { return nil }
-
-        let nextStart = getNextHourStart(from: date)
-        return nextStart.timeIntervalSince(date)
+        let status = EventSchedule.helltideStatus(at: date)
+        return status.isActive ? nil : status.nextStartTime.timeIntervalSince(date)
     }
 
-    // MARK: - Private Methods
-
-    /// 다음 정각 시간 계산
-    private func getNextHourStart(from date: Date) -> Date {
-        let calendar = Calendar.current
-
-        // 현재 시간의 분/초를 0으로 설정한 후 1시간 추가
-        var components = calendar.dateComponents([.year, .month, .day, .hour], from: date)
-        components.minute = 0
-        components.second = 0
-
-        guard let currentHourStart = calendar.date(from: components) else {
-            return date
-        }
-
-        return calendar.date(byAdding: .hour, value: 1, to: currentHourStart) ?? date
-    }
-}
-
-// MARK: - Convenience Extensions
-
-extension HelltideCalculator {
-    /// 오늘의 지옥물결 스케줄 (다음 24시간)
-    func getScheduleForNext24Hours(from date: Date = Date()) -> [Date] {
-        var schedule: [Date] = []
-        var currentDate = getNextHourStart(from: date)
-
-        for _ in 0..<24 {
-            schedule.append(currentDate)
-            currentDate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate) ?? currentDate
-        }
-
-        return schedule
+    /// 다음 `count` 회의 지옥물결 시작 시간
+    func getUpcomingStarts(count: Int, from date: Date = Date()) -> [Date] {
+        EventSchedule.upcoming(
+            count: count,
+            after: date,
+            anchor: 0,
+            interval: EventSchedule.helltideCycleSeconds
+        )
     }
 }

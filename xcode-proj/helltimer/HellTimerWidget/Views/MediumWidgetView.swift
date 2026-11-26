@@ -23,7 +23,7 @@ struct MediumWidgetView: View {
                     title: String(localized: "event.helltide"),
                     color: Color(red: 1.0, green: 0.27, blue: 0.27),
                     isActive: entry.helltide.isActive,
-                    timeText: helltideTimeText,
+                    countdown: entry.countdown(to: entry.helltideCountdownTarget),
                     subtitleText: entry.helltide.isActive ? String(localized: "status.endsIn") : nextTimeString(entry.helltide.nextStartTime)
                 )
 
@@ -36,8 +36,8 @@ struct MediumWidgetView: View {
                     title: String(localized: "event.legion"),
                     color: Color(red: 0.6, green: 0.27, blue: 1.0),
                     isActive: false,
-                    timeText: formatTimeInterval(entry.legion.timeRemaining(from: entry.date)),
-                    subtitleText: nextTimeString(entry.legion.nextEventTime)
+                    countdown: entry.countdown(to: entry.nextLegionTime),
+                    subtitleText: nextTimeString(entry.nextLegionTime)
                 )
 
                 Divider()
@@ -49,36 +49,16 @@ struct MediumWidgetView: View {
                     title: String(localized: "event.worldBoss"),
                     color: Color(red: 1.0, green: 0.53, blue: 0.0),
                     isActive: false,
-                    timeText: formatTimeInterval(entry.worldBoss.timeRemaining(from: entry.date)),
-                    subtitleText: nextTimeString(entry.worldBoss.nextEventTime)
+                    countdown: entry.countdown(to: entry.nextWorldBossTime),
+                    subtitleText: nextTimeString(entry.nextWorldBossTime)
                 )
             }
             .padding(.horizontal, 8)
         }
     }
 
-    // MARK: - Computed Properties
-
-    private var helltideTimeText: String {
-        if entry.helltide.isActive, let remaining = entry.helltide.remainingActiveSeconds {
-            return formatTimeInterval(remaining)
-        }
-        return formatTimeInterval(entry.helltide.timeRemaining(from: entry.date))
-    }
-
     // MARK: - Helpers
 
-    private func formatTimeInterval(_ interval: TimeInterval) -> String {
-        let hours = Int(interval) / 3600
-        let minutes = (Int(interval) % 3600) / 60
-        let seconds = Int(interval) % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            return String(format: "%02d:%02d", minutes, seconds)
-        }
-    }
 
     private func nextTimeString(_ date: Date) -> String {
         let formatter = DateFormatter()
@@ -94,7 +74,7 @@ struct EventColumn: View {
     let title: String
     let color: Color
     let isActive: Bool
-    let timeText: String
+    let countdown: ClosedRange<Date>
     let subtitleText: String
 
     var body: some View {
@@ -125,9 +105,11 @@ struct EventColumn: View {
             Spacer()
 
             // 타이머
-            Text(timeText)
+            Text(timerInterval: countdown, countsDown: true)
                 .font(.system(size: 18, weight: .bold, design: .monospaced))
                 .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
             // 서브타이틀

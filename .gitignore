@@ -67,3 +67,11 @@ android-proj/firebase-debug.log
 firebase-debug.log
 xcode-proj/helltimer/firebase-debug.log
 *.aab
+
+# 민감 파일
+.env*
+!.env.example
+!.env.sample
+*.key
+*.pem
+*.p8

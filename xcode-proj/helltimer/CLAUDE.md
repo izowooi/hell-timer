@@ -17,7 +17,7 @@ Build and run via Xcode:
 
 Run tests from command line:
 ```bash
-xcodebuild test -project helltimer.xcodeproj -scheme helltimer -destination 'platform=iOS Simulator,name=iPhone 16'
+xcodebuild test -project helltimer.xcodeproj -scheme helltimer -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 ```
 
 ## Architecture
@@ -25,7 +25,7 @@ xcodebuild test -project helltimer.xcodeproj -scheme helltimer -destination 'pla
 **Pattern:** MVVM with Clean Architecture layers
 
 **Targets:**
-- `helltimer` - Main iOS app (iOS 16.4+)
+- `helltimer` - Main iOS app (iOS 26.0+)
 - `HellTimerWidgetExtension` - Home screen widgets (Small/Medium/Large)
 - `helltimerTests` - Unit tests (Swift Testing framework)
 - `helltimerUITests` - UI tests
@@ -48,31 +48,42 @@ Features/
 
 ## Event Calculation Logic
 
-Three distinct calculation strategies:
+All schedule constants and formulas live in **one file**: `helltimer/Core/Services/EventCalculators/EventSchedule.swift`.
+It is compiled into both the app and the widget extension (widget membership exception in `project.pbxproj`).
+Never copy an interval or anchor anywhere else — a stale copy in the widget once kept showing the old 105-minute World Boss cycle.
+The `*Calculator` singletons are thin wrappers that turn `EventSchedule` results into `GameEvent` models.
 
-1. **Helltide** - Local calendar-based (minute 0-54 = active, 55-59 = rest)
-2. **Legion** - UTC anchor-based (anchor: 1200s, interval: 25 min / 1500s)
-3. **WorldBoss** - UTC anchor-based (anchor: 1767702600, interval: 105 min / 6300s)
+Everything is pure Unix-time arithmetic (no device timezone):
 
-Formula for UTC-based events:
+1. **Helltide** - starts every UTC hour, active 55 min, 5 min break
+2. **Legion** - anchor 1200s, interval 25 min / 1500s, shown as active for 4 min
+3. **WorldBoss** - anchor 1767702600, interval 210 min / 12600s
+
 ```
-nextEventTime = anchor + ceil((currentTime - anchor) / interval) * interval
+next = anchor + (floor((now - anchor) / interval) + 1) * interval   // strictly after `now`
 ```
+
+Values were checked against helltides.com on 2026-11-26; `ReferenceScheduleTests` pins real timestamps from that capture.
+If a season patch shifts the schedule, update `EventSchedule` and those tests together.
 
 ## App-Widget Data Sharing
 
-Uses App Groups (`group.com.izowooi.helltimer`) for IPC:
-- Main app writes settings/event data to shared UserDefaults
-- Widget reads from shared UserDefaults and recalculates independently
-- `SharedDataManager` handles sync; triggers `WidgetCenter.reloadAllTimelines()`
+App Group `group.com.izowooi.helltimer` shares user settings only. No event data is passed:
+the widget computes times itself from `EventSchedule`, and the app just calls `SharedDataManager.reloadWidgets()` on scene phase changes.
 
 ## Widget Timeline
 
-Generates 60 entries (1 per minute) for 1 hour, refreshes hourly. Widget recalculates event times from scratch without caching dependency.
+One entry per state change (helltide start/end, legion start, world boss start) for the next 12 hours.
+Countdowns are rendered with `Text(timerInterval:)`, so they tick every second without extra entries.
 
 ## Testing
 
-29 unit tests covering all three event calculators, UserSettings, and EventType. Uses Swift Testing framework (`@Test` macro), not XCTest.
+Swift Testing (`@Test`), not XCTest. `helltimerTests` is wired into the shared `helltimer` scheme, so the command above works from the CLI.
+
+## Signing
+
+Manual signing profiles in the project (`helltimer_*`) are stale/expired. CLI builds use automatic signing overrides plus the App Store Connect API key (see `~/git/solo-app/testflight-upload`):
+`CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=RFQ2JUE4LX PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_IDENTITY="Apple Development"`
 
 ## Native Only
 

@@ -102,147 +102,111 @@ final class NotificationManager: ObservableObject {
             return
         }
 
-        // 각 이벤트별 알림 스케줄링
+        var planned: [PlannedNotification] = []
+        let minutesBefore = settings.notificationMinutesBefore
+
         if settings.helltideNotificationEnabled {
-            await scheduleHelltideNotifications(minutesBefore: settings.notificationMinutesBefore)
+            planned += plan(
+                eventTimes: HelltideCalculator.shared.getUpcomingStarts(count: Self.maxPendingNotifications),
+                minutesBefore: minutesBefore,
+                identifierPrefix: NotificationIdentifier.helltidePrefix,
+                category: "HELLTIDE",
+                title: String(localized: "notification.helltide.title"),
+                nowBody: String(localized: "notification.startsNow"),
+                bodyPrefix: String(localized: "notification.startsInMinutesPrefix"),
+                bodySuffix: String(localized: "notification.startsInMinutesSuffix")
+            )
         }
 
         if settings.legionNotificationEnabled {
-            await scheduleLegionNotifications(minutesBefore: settings.notificationMinutesBefore)
+            planned += plan(
+                eventTimes: LegionCalculator.shared.getUpcomingEvents(count: Self.maxPendingNotifications),
+                minutesBefore: minutesBefore,
+                identifierPrefix: NotificationIdentifier.legionPrefix,
+                category: "LEGION",
+                title: String(localized: "notification.legion.title"),
+                nowBody: String(localized: "notification.startsNow"),
+                bodyPrefix: String(localized: "notification.startsInMinutesPrefix"),
+                bodySuffix: String(localized: "notification.startsInMinutesSuffix")
+            )
         }
 
         if settings.worldBossNotificationEnabled {
-            await scheduleWorldBossNotifications(minutesBefore: settings.notificationMinutesBefore)
+            planned += plan(
+                eventTimes: WorldBossCalculator.shared.getUpcomingEvents(count: Self.maxPendingNotifications),
+                minutesBefore: minutesBefore,
+                identifierPrefix: NotificationIdentifier.worldBossPrefix,
+                category: "WORLDBOSS",
+                title: String(localized: "notification.worldBoss.title"),
+                nowBody: String(localized: "notification.spawnsNow"),
+                bodyPrefix: String(localized: "notification.spawnsInMinutesPrefix"),
+                bodySuffix: String(localized: "notification.spawnsInMinutesSuffix")
+            )
+        }
+
+        // 가장 임박한 알림부터 한도까지만 등록한다. 이벤트 종류와 무관하게 같은 시간 범위를 덮는다.
+        let now = Date()
+        let toSchedule = planned
+            .filter { $0.fireDate > now }
+            .sorted { $0.fireDate < $1.fireDate }
+            .prefix(Self.maxPendingNotifications)
+
+        for notification in toSchedule {
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, notification.fireDate.timeIntervalSinceNow),
+                repeats: false
+            )
+            let request = UNNotificationRequest(
+                identifier: notification.identifier,
+                content: notification.content,
+                trigger: trigger
+            )
+
+            do {
+                try await notificationCenter.add(request)
+            } catch {
+                print("Failed to schedule notification \(notification.identifier): \(error)")
+            }
         }
 
         // 대기 중인 알림 목록 업데이트
         await updatePendingNotifications()
     }
 
-    // MARK: - Helltide Notifications
+    // MARK: - Planning
 
-    /// 지옥물결 알림 스케줄링
-    private func scheduleHelltideNotifications(minutesBefore: [Int]) async {
-        let helltideStatus = HelltideCalculator.shared.getCurrentStatus()
+    /// iOS 는 앱당 대기 알림을 64개까지만 유지하고 초과분은 조용히 버린다.
+    private static let maxPendingNotifications = 60
 
-        // 다음 24시간 동안의 지옥물결 스케줄
-        let schedule = HelltideCalculator.shared.getScheduleForNext24Hours()
-
-        for eventTime in schedule.prefix(10) { // 최대 10개까지만
-            for minutes in minutesBefore {
-                let notificationTime = eventTime.addingTimeInterval(-TimeInterval(minutes * 60))
-
-                // 과거 시간이면 스킵
-                guard notificationTime > Date() else { continue }
-
-                let content = UNMutableNotificationContent()
-                content.title = String(localized: "notification.helltide.title")
-                content.body = minutes == 0 ? String(localized: "notification.startsNow") : "\(String(localized: "notification.startsInMinutesPrefix"))\(minutes)\(String(localized: "notification.startsInMinutesSuffix"))"
-                content.sound = .default
-                content.categoryIdentifier = "HELLTIDE"
-
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: notificationTime.timeIntervalSinceNow,
-                    repeats: false
-                )
-
-                let request = UNNotificationRequest(
-                    identifier: "\(NotificationIdentifier.helltidePrefix)\(eventTime.timeIntervalSince1970)_\(minutes)",
-                    content: content,
-                    trigger: trigger
-                )
-
-                do {
-                    try await notificationCenter.add(request)
-                } catch {
-                    print("Failed to schedule helltide notification: \(error)")
-                }
-            }
-        }
+    private struct PlannedNotification {
+        let identifier: String
+        let fireDate: Date
+        let content: UNMutableNotificationContent
     }
 
-    // MARK: - Legion Notifications
-
-    /// 군단 알림 스케줄링
-    private func scheduleLegionNotifications(minutesBefore: [Int]) async {
-        // UTC 기반 고정 앵커 사용 (사용자 입력 불필요)
-        let schedule = LegionCalculator.shared.getUpcomingEvents(count: 10)
-
-        for eventTime in schedule {
-            for minutes in minutesBefore {
-                let notificationTime = eventTime.addingTimeInterval(-TimeInterval(minutes * 60))
-
-                // 과거 시간이면 스킵
-                guard notificationTime > Date() else { continue }
-
+    private func plan(
+        eventTimes: [Date],
+        minutesBefore: [Int],
+        identifierPrefix: String,
+        category: String,
+        title: String,
+        nowBody: String,
+        bodyPrefix: String,
+        bodySuffix: String
+    ) -> [PlannedNotification] {
+        eventTimes.flatMap { eventTime in
+            minutesBefore.map { minutes in
                 let content = UNMutableNotificationContent()
-                content.title = String(localized: "notification.legion.title")
-                content.body = minutes == 0 ? String(localized: "notification.startsNow") : "\(String(localized: "notification.startsInMinutesPrefix"))\(minutes)\(String(localized: "notification.startsInMinutesSuffix"))"
+                content.title = title
+                content.body = minutes == 0 ? nowBody : "\(bodyPrefix)\(minutes)\(bodySuffix)"
                 content.sound = .default
-                content.categoryIdentifier = "LEGION"
+                content.categoryIdentifier = category
 
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: notificationTime.timeIntervalSinceNow,
-                    repeats: false
+                return PlannedNotification(
+                    identifier: "\(identifierPrefix)\(Int(eventTime.timeIntervalSince1970))_\(minutes)",
+                    fireDate: eventTime.addingTimeInterval(-TimeInterval(minutes * 60)),
+                    content: content
                 )
-
-                let request = UNNotificationRequest(
-                    identifier: "\(NotificationIdentifier.legionPrefix)\(eventTime.timeIntervalSince1970)_\(minutes)",
-                    content: content,
-                    trigger: trigger
-                )
-
-                do {
-                    try await notificationCenter.add(request)
-                } catch {
-                    print("Failed to schedule legion notification: \(error)")
-                }
-            }
-        }
-    }
-
-    // MARK: - World Boss Notifications
-
-    /// 월드보스 알림 스케줄링
-    private func scheduleWorldBossNotifications(minutesBefore: [Int]) async {
-        // UTC 기반 고정 앵커 사용 (사용자 입력 불필요)
-        let worldBossEvent = WorldBossCalculator.shared.getNextEvent()
-
-        // 다음 10개의 월드보스 이벤트 (약 35시간 커버리지)
-        var eventTimes: [Date] = [worldBossEvent.nextEventTime]
-        for i in 1..<10 {
-            eventTimes.append(worldBossEvent.nextEventTime.addingTimeInterval(TimeInterval(i) * WorldBossCalculator.intervalSeconds))
-        }
-
-        for eventTime in eventTimes {
-            for minutes in minutesBefore {
-                let notificationTime = eventTime.addingTimeInterval(-TimeInterval(minutes * 60))
-
-                // 과거 시간이면 스킵
-                guard notificationTime > Date() else { continue }
-
-                let content = UNMutableNotificationContent()
-                content.title = String(localized: "notification.worldBoss.title")
-                content.body = minutes == 0 ? String(localized: "notification.spawnsNow") : "\(String(localized: "notification.spawnsInMinutesPrefix"))\(minutes)\(String(localized: "notification.spawnsInMinutesSuffix"))"
-                content.sound = .default
-                content.categoryIdentifier = "WORLDBOSS"
-
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: notificationTime.timeIntervalSinceNow,
-                    repeats: false
-                )
-
-                let request = UNNotificationRequest(
-                    identifier: "\(NotificationIdentifier.worldBossPrefix)\(eventTime.timeIntervalSince1970)_\(minutes)",
-                    content: content,
-                    trigger: trigger
-                )
-
-                do {
-                    try await notificationCenter.add(request)
-                } catch {
-                    print("Failed to schedule world boss notification: \(error)")
-                }
             }
         }
     }

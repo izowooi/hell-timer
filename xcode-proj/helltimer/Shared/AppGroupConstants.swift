@@ -16,8 +16,6 @@ enum AppGroupConstants {
     /// UserDefaults Keys
     enum Keys {
         static let userSettings = "userSettings"
-        static let lastWidgetUpdate = "lastWidgetUpdate"
-        static let cachedEventData = "cachedEventData"
     }
 }
 
@@ -30,27 +28,5 @@ final class SharedUserDefaults {
     private init() {
         // App Group UserDefaults 사용, 없으면 standard 사용
         self.userDefaults = UserDefaults(suiteName: AppGroupConstants.suiteName) ?? .standard
-    }
-}
-
-/// 위젯에서 사용할 이벤트 데이터 (Codable)
-struct WidgetEventData: Codable {
-    let helltide: WidgetHelltideData
-    let legion: WidgetLegionData
-    let worldBoss: WidgetWorldBossData
-    let lastUpdated: Date
-
-    struct WidgetHelltideData: Codable {
-        let isActive: Bool
-        let nextStartTime: Date
-        let remainingActiveSeconds: TimeInterval?
-    }
-
-    struct WidgetLegionData: Codable {
-        let nextEventTime: Date
-    }
-
-    struct WidgetWorldBossData: Codable {
-        let nextEventTime: Date
     }
 }

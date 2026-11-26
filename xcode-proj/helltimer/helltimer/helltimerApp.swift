@@ -84,14 +84,14 @@ struct helltimerApp: App {
             // 앱이 포그라운드로 돌아올 때
             Task { @MainActor in
                 NotificationManager.shared.onAppBecomeActive()
-                SharedDataManager.shared.updateWidgetData()
+                SharedDataManager.shared.reloadWidgets()
                 LiveActivityManager.shared.checkAndStartIfNeeded()
             }
 
         case .background:
-            // 앱이 백그라운드로 갈 때 위젯 데이터 업데이트
+            // 앱이 백그라운드로 갈 때 위젯 타임라인 갱신
             Task { @MainActor in
-                SharedDataManager.shared.updateWidgetData()
+                SharedDataManager.shared.reloadWidgets()
             }
 
         case .inactive:
