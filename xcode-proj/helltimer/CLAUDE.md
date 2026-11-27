@@ -82,8 +82,11 @@ Swift Testing (`@Test`), not XCTest. `helltimerTests` is wired into the shared `
 
 ## Signing
 
-Manual signing profiles in the project (`helltimer_*`) are stale/expired. CLI builds use automatic signing overrides plus the App Store Connect API key (see `~/git/solo-app/testflight-upload`):
-`CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=RFQ2JUE4LX PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_IDENTITY="Apple Development"`
+Manual signing. Debug/Release builds use `helltimer_development` / `helltimer_widget_development`; App Store export uses `helltimer_release` / `helltimer_widget_release` (renewed 2026-11-27, expire 2027-08-23).
+
+TestFlight: archive with `~/git/solo-app/testflight-upload/upload.sh ... --archive-only` (set `TESTFLIGHT_BUILD_NUMBER` above the last upload), then export with an ExportOptions plist that sets `signingStyle=manual` and maps
+`com.izowooi.helltimer → helltimer_release`, `com.izowooi.helltimer.HellTimerWidget → helltimer_widget_release`.
+The shared script's default export options fail here ("requires a provisioning profile with the App Groups feature").
 
 ## Native Only
 
