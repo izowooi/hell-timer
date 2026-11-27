@@ -90,6 +90,7 @@ If profiles are missing locally: Xcode → Settings → Apple Accounts → Downl
 Use the shared uploader from the L1 tool index. Manual signing needs `ExportOptions-AppStore.plist` (bundle ID → store profile map);
 without it export fails with "requires a provisioning profile with the App Groups feature".
 Build numbers are sequential integers: bump `CURRENT_PROJECT_VERSION` in `project.pbxproj` and pass the same value.
+Export compliance is answered in the build (`INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`; the app has no networking or custom crypto). Revisit it if encryption is ever added.
 
 ```bash
 TESTFLIGHT_BUILD_NUMBER=<n> TESTFLIGHT_TEAM_ID=RFQ2JUE4LX \
