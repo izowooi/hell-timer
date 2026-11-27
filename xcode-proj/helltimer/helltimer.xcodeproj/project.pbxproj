@@ -545,7 +545,7 @@
 				CODE_SIGN_ENTITLEMENTS = helltimer/helltimer.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = RFQ2JUE4LX;
 				ENABLE_PREVIEWS = YES;
@@ -583,7 +583,7 @@
 				CODE_SIGN_ENTITLEMENTS = helltimer/helltimer.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = RFQ2JUE4LX;
 				ENABLE_PREVIEWS = YES;
@@ -705,7 +705,7 @@
 				CODE_SIGN_ENTITLEMENTS = HellTimerWidgetExtension.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = RFQ2JUE4LX;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -740,7 +740,7 @@
 				CODE_SIGN_ENTITLEMENTS = HellTimerWidgetExtension.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = RFQ2JUE4LX;
 				GENERATE_INFOPLIST_FILE = YES;
