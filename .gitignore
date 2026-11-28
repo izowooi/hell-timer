@@ -75,3 +75,8 @@ xcode-proj/helltimer/firebase-debug.log
 *.key
 *.pem
 *.p8
+
+# 앱 전용 인증 파일 (키스토어·비밀번호)
+.auth/
+*.jks
+*.keystore
